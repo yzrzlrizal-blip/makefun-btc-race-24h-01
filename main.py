@@ -105,14 +105,22 @@ def _overlay_buy(state):
             "max_slippage_bps": MAX_SLIPPAGE_BPS}
 
 
+def _ready_to_sell(close, oldest_price):
+    """True when the oldest lot has earned its exit: up GAIN_BPS with the
+    price bounced GAIN_BPS off the 10-bar low, or up TAKE_PROFIT_BPS outright."""
+    gain_bps = (close - oldest_price) * 10_000 // oldest_price
+    if gain_bps >= TAKE_PROFIT_BPS:
+        return True
+    if gain_bps < GAIN_BPS:
+        return False
+    low = min(closes[-LOOKBACK:])
+    return close >= low * (10_000 + GAIN_BPS) // 10_000
+
+
 def _sell_oldest(state, close):
     """Sell about SELL_QUOTE of the oldest lot, FIFO, if it is up enough."""
     oldest_qty, oldest_price, _is_core = lots[0]
-    gain_bps = (close - oldest_price) * 10_000 // oldest_price
-    window = closes[-LOOKBACK:]
-    low = min(window)
-    bounced = close >= low * (10_000 + GAIN_BPS) // 10_000
-    if gain_bps < TAKE_PROFIT_BPS and not (gain_bps >= GAIN_BPS and bounced):
+    if not _ready_to_sell(close, oldest_price):
         return None
     lot_value = state.value(SYMBOL, oldest_qty, close)
     sell_value = min(SELL_QUOTE, lot_value)
